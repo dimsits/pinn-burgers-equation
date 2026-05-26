@@ -1,0 +1,71 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{raissi2019pinns}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Paper Basis}{2}{section.1}\protected@file@percent }
+\newlabel{sec:paper-basis}{{1}{2}{Paper Basis}{section.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Problem Definition}{2}{section.2}\protected@file@percent }
+\newlabel{sec:problem}{{2}{2}{Problem Definition}{section.2}{}}
+\newlabel{eq:burgers}{{1}{2}{Problem Definition}{equation.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Raissi et al.\ PINN Methodology}{2}{section.3}\protected@file@percent }
+\newlabel{sec:raissi-method}{{3}{2}{Raissi et al.\ PINN Methodology}{section.3}{}}
+\newlabel{eq:raissi-loss}{{4}{2}{Raissi et al.\ PINN Methodology}{equation.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}This Notebook's Hard-Constrained Adaptation}{3}{section.4}\protected@file@percent }
+\newlabel{sec:hard-constrained}{{4}{3}{This Notebook's Hard-Constrained Adaptation}{section.4}{}}
+\newlabel{eq:ansatz}{{7}{3}{This Notebook's Hard-Constrained Adaptation}{equation.7}{}}
+\newlabel{eq:our-loss}{{8}{3}{This Notebook's Hard-Constrained Adaptation}{equation.8}{}}
+\@writefile{toc}{\contentsline {paragraph}{Honest disclaimer.}{3}{section*.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Implementation Details}{4}{section.5}\protected@file@percent }
+\newlabel{sec:impl}{{5}{4}{Implementation Details}{section.5}{}}
+\@writefile{toc}{\contentsline {paragraph}{Network.}{4}{section*.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Forward map.}{4}{section*.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Residual evaluation.}{4}{section*.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Collocation set.}{4}{section*.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Reference solver.}{4}{section*.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}Training Procedure}{4}{section.6}\protected@file@percent }
+\newlabel{sec:training}{{6}{4}{Training Procedure}{section.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {7}Results}{5}{section.7}\protected@file@percent }
+\newlabel{sec:results}{{7}{5}{Results}{section.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Training history}{5}{subsection.7.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Training loss (PDE-residual MSE) over epochs. The Adam phase produces a steady decrease; the L-BFGS phase produces a further, sharper drop as the quasi-Newton optimizer refines the solution within the basin.}}{5}{figure.caption.9}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:loss}{{1}{5}{Training loss (PDE-residual MSE) over epochs. The Adam phase produces a steady decrease; the L-BFGS phase produces a further, sharper drop as the quasi-Newton optimizer refines the solution within the basin}{figure.caption.9}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}Verification of hard constraints}{5}{subsection.7.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Predicted vs.\ analytic initial condition at $t=0$. Because the IC is built into the ansatz~\eqref  {eq:ansatz}, the agreement is at the level of floating-point roundoff ($\sim \!10^{-7}$).}}{5}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:ic}{{2}{5}{Predicted vs.\ analytic initial condition at $t=0$. Because the IC is built into the ansatz~\eqref {eq:ansatz}, the agreement is at the level of floating-point roundoff ($\sim \!10^{-7}$)}{figure.caption.10}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}Learned solution}{6}{subsection.7.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Learned PINN solution $u_\theta (t,x)$ on $[0,1]\times [-1,1]$. The characteristic internal-layer development of the viscous Burgers equation is clearly visible.}}{6}{figure.caption.11}\protected@file@percent }
+\newlabel{fig:soln-heatmap}{{3}{6}{Learned PINN solution $u_\theta (t,x)$ on $[0,1]\times [-1,1]$. The characteristic internal-layer development of the viscous Burgers equation is clearly visible}{figure.caption.11}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Spatial profiles of the learned solution at $t=0.00,\,0.25,\,0.50,\,0.75,\,1.00$. The gradient at $x=0$ steepens substantially as time advances.}}{6}{figure.caption.12}\protected@file@percent }
+\newlabel{fig:slices}{{4}{6}{Spatial profiles of the learned solution at $t=0.00,\,0.25,\,0.50,\,0.75,\,1.00$. The gradient at $x=0$ steepens substantially as time advances}{figure.caption.12}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.4}PDE residual}{7}{subsection.7.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Magnitude of the PDE residual $|f_\theta (t,x)|$ on the training domain. The residual is small almost everywhere; the largest values are concentrated in the steep-gradient region near $x=0$ in the second half of the temporal interval.}}{7}{figure.caption.13}\protected@file@percent }
+\newlabel{fig:residual}{{5}{7}{Magnitude of the PDE residual $|f_\theta (t,x)|$ on the training domain. The residual is small almost everywhere; the largest values are concentrated in the steep-gradient region near $x=0$ in the second half of the temporal interval}{figure.caption.13}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.5}Comparison to the method-of-lines reference}{7}{subsection.7.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Side-by-side comparison of the PINN solution and the finite-difference method-of-lines reference. Qualitative agreement is excellent across the full domain.}}{7}{figure.caption.14}\protected@file@percent }
+\newlabel{fig:vs-ref}{{6}{7}{Side-by-side comparison of the PINN solution and the finite-difference method-of-lines reference. Qualitative agreement is excellent across the full domain}{figure.caption.14}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Pointwise error $|u_\theta (t,x) - u_{\mathrm  {ref}}(t,x)|$ between the PINN solution and the method-of-lines reference. The error is concentrated in the sharp internal layer.}}{8}{figure.caption.15}\protected@file@percent }
+\newlabel{fig:error}{{7}{8}{Pointwise error $|u_\theta (t,x) - u_{\mathrm {ref}}(t,x)|$ between the PINN solution and the method-of-lines reference. The error is concentrated in the sharp internal layer}{figure.caption.15}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.6}Quantitative metrics}{8}{subsection.7.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Global metrics for the trained PINN.}}{8}{table.caption.16}\protected@file@percent }
+\newlabel{tab:metrics}{{1}{8}{Global metrics for the trained PINN}{table.caption.16}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Per-snapshot reference errors at five time slices.}}{9}{table.caption.17}\protected@file@percent }
+\newlabel{tab:snapshots}{{2}{9}{Per-snapshot reference errors at five time slices}{table.caption.17}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {8}Discussion}{9}{section.8}\protected@file@percent }
+\newlabel{sec:discussion}{{8}{9}{Discussion}{section.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {9}Limitations}{9}{section.9}\protected@file@percent }
+\newlabel{sec:limitations}{{9}{9}{Limitations}{section.9}{}}
+\bibcite{raissi2019pinns}{1}
+\bibcite{basdevant1986spectral}{2}
+\bibcite{pytorch}{3}
+\bibcite{scipy}{4}
+\@writefile{toc}{\contentsline {section}{\numberline {10}Conclusion}{10}{section.10}\protected@file@percent }
+\newlabel{sec:conclusion}{{10}{10}{Conclusion}{section.10}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {A}Key Code Excerpts}{10}{appendix.A}\protected@file@percent }
+\newlabel{app:code}{{A}{10}{Key Code Excerpts}{appendix.A}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {1}{\ignorespaces Hard-constrained forward map.}}{10}{lstlisting.1}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {2}{\ignorespaces Computation of the Burgers residual $f = u_t + u\,u_x - \nu \,u_{xx}$.}}{11}{lstlisting.2}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3}{\ignorespaces Physics-only loss function.}}{11}{lstlisting.3}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {4}{\ignorespaces Method-of-lines reference solver.}}{11}{lstlisting.4}\protected@file@percent }
+\gdef \@abspage@last{13}

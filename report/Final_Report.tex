@@ -1,0 +1,570 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+% -------- Listings (Python) ----------
+\definecolor{codegray}{rgb}{0.95,0.95,0.95}
+\definecolor{codekw}{rgb}{0.10,0.10,0.55}
+\definecolor{codestr}{rgb}{0.55,0.10,0.10}
+\definecolor{codecom}{rgb}{0.25,0.50,0.25}
+
+\lstdefinestyle{pystyle}{
+  language=Python,
+  backgroundcolor=\color{codegray},
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{codekw}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codecom}\itshape,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=6pt,
+  showstringspaces=false,
+  breaklines=true,
+  frame=single,
+  framesep=4pt,
+  tabsize=4,
+  captionpos=b
+}
+\lstset{style=pystyle}
+
+\title{\textbf{A Hard-Constrained Physics-Informed Neural Network for the One-Dimensional Viscous Burgers Equation}\\[0.5em]
+\large An Adaptation of Raissi, Perdikaris, and Karniadakis (2019)}
+\author{Seth Demeterio \\ Reynat Daganta \\ Kurt Zander Kaw \\ Anthony Cid Mendoza \\ CS 4103 --- Final Project}
+\date{\today}
+
+\begin{document}
+
+% ===================== TITLE PAGE =====================
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+{\Huge\bfseries A Hard-Constrained\\[0.3em] Physics-Informed Neural Network\\[0.3em] for the One-Dimensional Viscous Burgers Equation\par}
+\vspace{1.2cm}
+{\Large\itshape An Adaptation of Raissi, Perdikaris, and Karniadakis (2019)\par}
+\vspace{2.5cm}
+{\Large Seth Demeterio \\ Reynat Daganta \\ Kurt Zander Kaw \\ Anthony Cid Mendoza\par}
+\vspace{0.6cm}
+{\large CS 4103 --- Final Project\par}
+\vspace{0.6cm}
+{\large \today\par}
+\vfill
+\end{titlepage}
+
+% ===================== ABSTRACT =====================
+\section*{Abstract}
+This report presents a Physics-Informed Neural Network (PINN) solver for the one-dimensional
+viscous Burgers equation with viscosity $\nu = 0.01/\pi$ on the space-time domain
+$(t,x)\in[0,1]\times[-1,1]$. The method follows Raissi, Perdikaris, and Karniadakis (2019)
+in using automatic differentiation to embed the PDE residual into the loss function, but it
+deviates from that paper in one essential way: rather than enforcing the initial and boundary
+conditions through a soft data-fitting term, the present implementation hard-codes them via the
+ansatz
+$u(t,x) = -\sin(\pi x) + t(1-x^2)\,\mathcal{N}(t,x)$,
+where $\mathcal{N}$ is a multilayer perceptron. The training objective therefore reduces to the
+PDE residual alone. After two-phase training (Adam followed by L-BFGS), the resulting solution
+satisfies the initial condition to $\sim\!10^{-7}$ and the homogeneous Dirichlet boundary
+conditions to machine precision, while agreeing with a method-of-lines finite-difference
+reference to a global RMSE of $9.12\times 10^{-3}$. As expected, the largest discrepancies appear
+near the sharp internal layer that develops in the second half of the temporal domain. The work
+is presented as a faithful adaptation of, not a direct reproduction of, the published PINN
+methodology.
+
+\tableofcontents
+\newpage
+
+% ===================== PAPER BASIS =====================
+\section{Paper Basis}
+\label{sec:paper-basis}
+
+This project is based on the methodology introduced in Raissi, Perdikaris, and Karniadakis,
+\emph{Physics-informed neural networks: A deep learning framework for solving forward and
+inverse problems involving nonlinear partial differential equations}, Journal of Computational
+Physics, 2019~\cite{raissi2019pinns}. In that work the authors introduce the PINN framework, in
+which a feedforward neural network $u_\theta(t,x)$ approximates the solution of a PDE
+$\partial_t u + \mathcal{N}[u] = 0$, and the residual
+\[
+f_\theta(t,x) \;=\; \partial_t u_\theta + \mathcal{N}[u_\theta]
+\]
+is evaluated by automatic differentiation. The network parameters $\theta$ are obtained by
+minimizing a composite loss that simultaneously fits supervised data on initial and boundary
+points and penalizes the PDE residual on a set of collocation points in the interior.
+
+The paper distinguishes between a \emph{continuous-time} formulation and a \emph{discrete-time}
+formulation. The Burgers forward problem presented in Appendix~A.1 / Figure~A.6 uses the
+continuous-time formulation, which is the formulation adopted (with the modification described in
+Section~\ref{sec:hard-constrained}) in the present project.
+
+% ===================== PROBLEM DEFINITION =====================
+\section{Problem Definition}
+\label{sec:problem}
+
+We consider the one-dimensional viscous Burgers equation
+\begin{equation}
+\label{eq:burgers}
+u_t + u\,u_x - \nu\,u_{xx} \;=\; 0,\qquad (t,x)\in(0,1]\times(-1,1),
+\end{equation}
+with viscosity
+\[
+\nu \;=\; \frac{0.01}{\pi},
+\]
+subject to the initial condition
+\begin{equation}
+u(0,x) \;=\; -\sin(\pi x),\qquad x\in[-1,1],
+\end{equation}
+and homogeneous Dirichlet boundary conditions
+\begin{equation}
+u(t,-1) \;=\; u(t,+1) \;=\; 0,\qquad t\in[0,1].
+\end{equation}
+This problem is a standard benchmark for nonlinear hyperbolic-parabolic transport: the small
+viscosity allows nonlinear advection to steepen the initial profile into a thin internal layer
+near $x=0$ around $t\approx 0.5$, after which the layer is smoothed by diffusion. It is the same
+test problem used in Raissi et al.~(2019, Section~3.1).
+
+% ===================== RAISSI METHODOLOGY =====================
+\section{Raissi et al.\ PINN Methodology}
+\label{sec:raissi-method}
+
+In the original PINN framework, the solution is represented directly by a neural network
+$u_\theta(t,x)$, and the parameters $\theta$ are chosen to minimize the composite mean-squared
+error
+\begin{equation}
+\label{eq:raissi-loss}
+\mathrm{MSE} \;=\; \mathrm{MSE}_u + \mathrm{MSE}_f,
+\end{equation}
+where
+\begin{align}
+\mathrm{MSE}_u &\;=\; \frac{1}{N_u}\sum_{i=1}^{N_u}\bigl|u_\theta(t^i_u, x^i_u) - u^i\bigr|^2,\\[2pt]
+\mathrm{MSE}_f &\;=\; \frac{1}{N_f}\sum_{i=1}^{N_f}\bigl|f_\theta(t^i_f, x^i_f)\bigr|^2,
+\end{align}
+and
+\[
+f_\theta(t,x) \;=\; \partial_t u_\theta + u_\theta\,\partial_x u_\theta - \nu\,\partial_{xx} u_\theta.
+\]
+Here $\{(t^i_u, x^i_u, u^i)\}_{i=1}^{N_u}$ are supervised samples drawn from the initial and
+boundary data, and $\{(t^i_f, x^i_f)\}_{i=1}^{N_f}$ are collocation points sampled in the
+interior of the space-time domain. The IC/BC are enforced \emph{softly}, i.e.\ they are merely
+encouraged by the data-fitting term $\mathrm{MSE}_u$ but are not exactly satisfied by the
+trained network.
+
+% ===================== HARD-CONSTRAINED ADAPTATION =====================
+\section{This Notebook's Hard-Constrained Adaptation}
+\label{sec:hard-constrained}
+
+The present implementation adopts the same physics-informed loss philosophy --- a PDE residual
+penalized at collocation points using automatic differentiation --- but it eliminates the
+$\mathrm{MSE}_u$ term entirely by enforcing the initial and boundary conditions
+\emph{analytically} through the parameterization
+\begin{equation}
+\label{eq:ansatz}
+\boxed{\;u(t,x) \;=\; -\sin(\pi x) \;+\; t\,(1 - x^2)\,\mathcal{N}_\theta(t,x)\;}
+\end{equation}
+where $\mathcal{N}_\theta:\mathbb{R}^2\to\mathbb{R}$ is the underlying multilayer perceptron.
+
+By inspection of equation~\eqref{eq:ansatz}:
+\begin{itemize}
+\item At $t=0$, the second term vanishes for every $x$, so $u(0,x)=-\sin(\pi x)$ exactly,
+      regardless of $\theta$.
+\item At $x=\pm 1$, the factor $(1-x^2)$ vanishes for every $t$, so $u(t,\pm 1)=0$ exactly,
+      regardless of $\theta$.
+\end{itemize}
+The initial and boundary conditions are therefore satisfied by construction up to floating-point
+roundoff. The training loss accordingly collapses to the physics term alone,
+\begin{equation}
+\label{eq:our-loss}
+\mathcal{L}(\theta) \;=\; \mathrm{MSE}_f
+\;=\; \frac{1}{N_f}\sum_{i=1}^{N_f}\bigl|f_\theta(t^i_f, x^i_f)\bigr|^2.
+\end{equation}
+This is a well-known engineering modification of the PINN framework; it removes the multi-task
+weighting headache between $\mathrm{MSE}_u$ and $\mathrm{MSE}_f$ and eliminates IC/BC drift
+during training.
+
+\paragraph{Honest disclaimer.}
+This report does not claim to reproduce the experiments in Raissi et al.~(2019) verbatim. The
+original paper uses a soft-constraint loss of the form~\eqref{eq:raissi-loss}; we use the
+hard-constrained ansatz~\eqref{eq:ansatz}. The PDE, the parameter values, and the domain are the
+same; the loss landscape is not. Quantitative metrics reported below should be read as the
+performance of the present hard-constrained variant, not as a reproduction of the published
+PINN error values.
+
+% ===================== IMPLEMENTATION =====================
+\section{Implementation Details}
+\label{sec:impl}
+
+\paragraph{Network.} The auxiliary network $\mathcal{N}_\theta$ is a fully connected multilayer
+perceptron with input $(t,x)\in\mathbb{R}^2$, five hidden layers of $40$ units each, a single
+scalar output, and the $\tanh$ activation function. The $\tanh$ activation is preferred because
+it is smooth and possesses bounded derivatives of all orders, which is desirable for autograd
+through the second spatial derivative. Weights are initialized with Xavier-uniform
+initialization and biases with zeros. The network has $6{,}721$ trainable parameters.
+
+\paragraph{Forward map.} The full solution $u(t,x)$ is constructed in PyTorch by applying the
+ansatz~\eqref{eq:ansatz} on top of $\mathcal{N}_\theta$. The IC contribution $-\sin(\pi x)$ is
+hard-coded; the envelope $t(1-x^2)$ multiplies the network output.
+
+\paragraph{Residual evaluation.} The Burgers residual
+$f_\theta = u_t + u\,u_x - \nu\,u_{xx}$ is computed exactly via repeated calls to
+\texttt{torch.autograd.grad}, with \texttt{create\_graph=True} so that the residual itself is
+differentiable with respect to $\theta$. No finite differences are used during training.
+
+\paragraph{Collocation set.} The PDE residual is evaluated on $N_f = 8{,}000$ interior
+collocation points. During the Adam phase these points are re-sampled stochastically from the
+domain at each epoch; during the L-BFGS phase a single frozen collocation set is used so that
+the quasi-Newton line search sees a deterministic loss.
+
+\paragraph{Reference solver.} A finite-difference \emph{method-of-lines} reference is computed
+independently of the PINN. The spatial domain is discretized on $n_x = 401$ uniformly spaced
+nodes with second-order central differences, and the resulting stiff ODE system is integrated in
+time using SciPy's adaptive BDF integrator (\texttt{rtol}\,$=10^{-8}$,
+\texttt{atol}\,$=10^{-10}$) on $n_t = 201$ output times. This reference is \emph{not} an
+analytical ground truth; it is an approximate numerical baseline for comparing the PINN solution
+and remains subject to finite-difference truncation error, especially near the sharp internal
+layer.
+
+% ===================== TRAINING =====================
+\section{Training Procedure}
+\label{sec:training}
+
+Training proceeds in two phases:
+
+\begin{enumerate}
+\item \textbf{Adam phase.} $1{,}500$ epochs of full-batch Adam with learning rate $10^{-3}$ on a
+freshly sampled collocation set at each epoch. This phase is responsible for moving the network
+parameters into the basin of a good local minimum.
+\item \textbf{L-BFGS phase.} Up to $2{,}500$ iterations of L-BFGS with a small function/gradient
+tolerance ($\sim 10^{-14}$), applied to a frozen collocation set. This phase refines the
+solution within the basin found by Adam and is responsible for the bulk of the reduction in
+residual MSE.
+\end{enumerate}
+
+Both phases minimize the same single-objective loss $\mathcal{L}(\theta) = \mathrm{MSE}_f$
+defined in equation~\eqref{eq:our-loss}.
+
+% ===================== RESULTS =====================
+\section{Results}
+\label{sec:results}
+
+\subsection{Training history}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{../outputs/figures/loss_history.png}
+\caption{Training loss (PDE-residual MSE) over epochs. The Adam phase produces a steady
+decrease; the L-BFGS phase produces a further, sharper drop as the quasi-Newton optimizer
+refines the solution within the basin.}
+\label{fig:loss}
+\end{figure}
+
+\subsection{Verification of hard constraints}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{../outputs/figures/ic_fit.png}
+\caption{Predicted vs.\ analytic initial condition at $t=0$. Because the IC is built into the
+ansatz~\eqref{eq:ansatz}, the agreement is at the level of floating-point roundoff
+($\sim\!10^{-7}$).}
+\label{fig:ic}
+\end{figure}
+
+\subsection{Learned solution}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{../outputs/figures/solution_heatmap.png}
+\caption{Learned PINN solution $u_\theta(t,x)$ on $[0,1]\times[-1,1]$. The characteristic
+internal-layer development of the viscous Burgers equation is clearly visible.}
+\label{fig:soln-heatmap}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{../outputs/figures/time_slices.png}
+\caption{Spatial profiles of the learned solution at $t=0.00,\,0.25,\,0.50,\,0.75,\,1.00$. The
+gradient at $x=0$ steepens substantially as time advances.}
+\label{fig:slices}
+\end{figure}
+
+\subsection{PDE residual}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{../outputs/figures/residual_heatmap.png}
+\caption{Magnitude of the PDE residual $|f_\theta(t,x)|$ on the training domain. The residual is
+small almost everywhere; the largest values are concentrated in the steep-gradient region near
+$x=0$ in the second half of the temporal interval.}
+\label{fig:residual}
+\end{figure}
+
+\subsection{Comparison to the method-of-lines reference}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{../outputs/figures/pinn_vs_reference.png}
+\caption{Side-by-side comparison of the PINN solution and the finite-difference
+method-of-lines reference. Qualitative agreement is excellent across the full domain.}
+\label{fig:vs-ref}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{../outputs/figures/error_heatmap.png}
+\caption{Pointwise error $|u_\theta(t,x) - u_{\mathrm{ref}}(t,x)|$ between the PINN solution and
+the method-of-lines reference. The error is concentrated in the sharp internal layer.}
+\label{fig:error}
+\end{figure}
+
+\subsection{Quantitative metrics}
+
+Table~\ref{tab:metrics} reports global metrics for the trained PINN. Initial- and
+boundary-condition errors are at the level of floating-point roundoff, as expected for the
+hard-constrained ansatz. The PDE residual is small on average but has a moderately heavy tail,
+which is consistent with the spatially concentrated residuals seen in
+Figure~\ref{fig:residual}. Reference comparison errors are reported against the
+method-of-lines/BDF baseline described in Section~\ref{sec:impl}.
+
+\begin{table}[H]
+\centering
+\caption{Global metrics for the trained PINN.}
+\label{tab:metrics}
+\begin{tabular}{lr}
+\toprule
+\textbf{Quantity} & \textbf{Value} \\
+\midrule
+Initial condition RMSE              & $6.203\times 10^{-8}$ \\
+Initial condition max error         & $2.831\times 10^{-7}$ \\
+Boundary condition RMSE             & $8.742\times 10^{-8}$ \\
+Boundary condition max error        & $8.742\times 10^{-8}$ \\
+\midrule
+PDE residual RMSE                   & $3.906\times 10^{-2}$ \\
+PDE residual MAE                    & $3.682\times 10^{-3}$ \\
+PDE residual 95th percentile        & $7.429\times 10^{-3}$ \\
+PDE residual max                    & $2.173\times 10^{+0}$ \\
+\midrule
+Reference RMSE (global)             & $9.122\times 10^{-3}$ \\
+Reference max error (global)        & $2.141\times 10^{-1}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:snapshots} reports the comparison to the reference at five evenly spaced time
+slices. Errors are smallest at $t=0$ (where the IC is exact by construction) and grow as the
+internal layer develops.
+
+\begin{table}[H]
+\centering
+\caption{Per-snapshot reference errors at five time slices.}
+\label{tab:snapshots}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Time $t$} & \textbf{RMSE} & \textbf{Max error} \\
+\midrule
+$0.00$ & $6.203\times 10^{-8}$ & $2.831\times 10^{-7}$ \\
+$0.25$ & $4.078\times 10^{-4}$ & $1.259\times 10^{-3}$ \\
+$0.50$ & $1.388\times 10^{-2}$ & $2.140\times 10^{-1}$ \\
+$0.75$ & $1.121\times 10^{-2}$ & $1.665\times 10^{-1}$ \\
+$1.00$ & $9.031\times 10^{-3}$ & $1.227\times 10^{-1}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ===================== DISCUSSION =====================
+\section{Discussion}
+\label{sec:discussion}
+
+The most striking feature of the quantitative results is the extreme separation between the
+constraint-error magnitude ($\sim\!10^{-7}$ to $10^{-8}$) and the interior PDE / reference-error
+magnitude ($\sim\!10^{-3}$ to $10^{-2}$). This is a direct consequence of the hard-constrained
+parameterization in~\eqref{eq:ansatz}: the IC and BC are not learned at all, so no
+optimization-induced drift can corrupt them. All the remaining optimization difficulty is
+concentrated in the interior of the domain, where the network must satisfy the residual
+equation by itself.
+
+The location of the largest residuals and the largest reference errors is essentially the same:
+both are concentrated in the steep internal-layer region around $x=0$ for $t\gtrsim 0.5$. This
+is the expected failure mode for a smooth-activation MLP applied to a near-shock profile;
+representing such a sharp feature requires either a deeper/wider network, an adaptive
+collocation strategy that puts more points in the steep-gradient region, or a different
+activation. None of those modifications were attempted in this project.
+
+Removing the data-fit term simplifies hyperparameter selection meaningfully: there is no
+$\lambda_u / \lambda_f$ weighting to tune, and there is no risk of the optimizer trading IC
+accuracy for residual accuracy. In return, the ansatz is problem-specific (it was designed for
+this particular IC and BC) and would need to be re-derived for any new boundary or initial
+geometry.
+
+% ===================== LIMITATIONS =====================
+\section{Limitations}
+\label{sec:limitations}
+
+Several limitations of the present work are worth stating explicitly:
+
+\begin{itemize}
+\item \textbf{Not a paper reproduction.} The implementation departs from the soft-constraint
+loss used in Raissi et al.~(2019). Reported error metrics are therefore not directly comparable
+to the published PINN results.
+\item \textbf{Reference is approximate.} The method-of-lines/BDF solution used for comparison is
+itself a numerical approximation, not an analytic ground truth. ``Reference error'' should be
+read as ``disagreement with this baseline,'' not ``absolute solution error.''
+\item \textbf{Sharp-feature accuracy.} The largest errors occur near the sharp internal layer
+(approximately $x=0$ for $t\gtrsim 0.5$). A fixed-size $\tanh$ MLP without adaptive collocation
+is known to underrepresent steep gradients of this kind.
+\item \textbf{Single regime.} Only one viscosity ($\nu=0.01/\pi$) and one domain were
+considered. No parameter sweep, no ablation study, no formal hyperparameter search was
+performed.
+\item \textbf{Ansatz specificity.} The hard-constrained
+parameterization~\eqref{eq:ansatz} is specific to this IC/BC combination and would need
+redesign for any other boundary geometry.
+\end{itemize}
+
+% ===================== CONCLUSION =====================
+\section{Conclusion}
+\label{sec:conclusion}
+
+A hard-constrained PINN was implemented and trained for the one-dimensional viscous Burgers
+equation. By embedding the IC and BC analytically into the network output via the ansatz
+$u(t,x) = -\sin(\pi x) + t(1-x^2)\mathcal{N}_\theta(t,x)$, the training problem was reduced to
+minimization of the PDE residual alone. The trained model satisfies the constraints to
+floating-point roundoff and agrees with a finite-difference method-of-lines reference to a
+global RMSE of $9.1\times 10^{-3}$, with the largest discrepancies concentrated in the sharp
+internal-layer region. The work should be understood as a faithful adaptation of, not a
+literal reproduction of, the PINN methodology of Raissi et al.~(2019).
+
+% ===================== REFERENCES =====================
+\begin{thebibliography}{9}
+
+\bibitem{raissi2019pinns}
+M.~Raissi, P.~Perdikaris, and G.~E.~Karniadakis.
+\newblock Physics-informed neural networks: A deep learning framework for solving forward and
+inverse problems involving nonlinear partial differential equations.
+\newblock \emph{Journal of Computational Physics}, 378:686--707, 2019.
+
+\bibitem{basdevant1986spectral}
+C.~Basdevant, M.~Deville, P.~Haldenwang, J.~M.~Lacroix, J.~Ouazzani, R.~Peyret, P.~Orlandi,
+and A.~T.~Patera.
+\newblock Spectral and finite difference solutions of the Burgers equation.
+\newblock \emph{Computers \& Fluids}, 14(1):23--41, 1986.
+
+\bibitem{pytorch}
+A.~Paszke et al.
+\newblock PyTorch: An imperative style, high-performance deep learning library.
+\newblock In \emph{Advances in Neural Information Processing Systems 32}, pages 8024--8035, 2019.
+
+\bibitem{scipy}
+P.~Virtanen et al.
+\newblock SciPy 1.0: Fundamental algorithms for scientific computing in Python.
+\newblock \emph{Nature Methods}, 17:261--272, 2020.
+
+\end{thebibliography}
+
+% ===================== APPENDIX =====================
+\appendix
+\section{Key Code Excerpts}
+\label{app:code}
+
+The following excerpts are drawn verbatim from the project notebook
+\texttt{PINN\_Burgers\_Equation\_Final\_Project.ipynb}. Only the parts most relevant to the
+methodology are reproduced here; routine utilities (plotting, logging, etc.) are omitted.
+
+\subsection*{A.1 Hard-Constrained Forward Pass}
+
+The forward method of the PINN class applies the
+ansatz~\eqref{eq:ansatz} to the auxiliary network's raw output, guaranteeing that the
+initial and boundary conditions hold by construction.
+
+\begin{lstlisting}[caption={Hard-constrained forward map.}]
+def forward(self, t: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
+    """Hard-constrained solution u(t, x).
+
+    Returns u(t, x) = -sin(pi x) + t * (1 - x^2) * N(t, x), where
+    N is the auxiliary MLP. By construction:
+      - u(0, x) = -sin(pi x)            (initial condition)
+      - u(t, +/- 1) = 0                 (boundary conditions)
+    """
+    ic_term  = -torch.sin(math.pi * x)
+    envelope = t * (1.0 - x ** 2)
+    return ic_term + envelope * self.raw(t, x)
+\end{lstlisting}
+
+\subsection*{A.2 PDE Residual via Autograd}
+
+The Burgers residual is assembled from three successive calls to
+\texttt{torch.autograd.grad}, with \texttt{create\_graph=True} so that the residual itself
+remains differentiable with respect to network parameters.
+
+\begin{lstlisting}[caption={Computation of the Burgers residual $f = u_t + u\,u_x - \nu\,u_{xx}$.}]
+def burgers_residual(model: nn.Module,
+                     t: torch.Tensor,
+                     x: torch.Tensor,
+                     nu: float = NU) -> torch.Tensor:
+    """Compute Burgers' equation PDE residual: f = u_t + u*u_x - nu*u_xx."""
+    u = model(t, x)
+    u_t = torch.autograd.grad(u, t, grad_outputs=torch.ones_like(u),
+                              retain_graph=True, create_graph=True)[0]
+    u_x = torch.autograd.grad(u, x, grad_outputs=torch.ones_like(u),
+                              retain_graph=True, create_graph=True)[0]
+    u_xx = torch.autograd.grad(u_x, x, grad_outputs=torch.ones_like(u_x),
+                               retain_graph=True, create_graph=True)[0]
+    f = u_t + u * u_x - nu * u_xx
+    return f
+\end{lstlisting}
+
+\subsection*{A.3 Physics Loss}
+
+The training loss is the mean squared residual evaluated on the collocation set; with the
+hard-constrained ansatz this is the only term in the loss.
+
+\begin{lstlisting}[caption={Physics-only loss function.}]
+def physics_loss(model, col_data):
+    """Mean-squared PDE residual at collocation points."""
+    t_col, x_col = col_data
+    f = burgers_residual(model, t_col, x_col)
+    return (f ** 2).mean()
+\end{lstlisting}
+
+\subsection*{A.4 Reference Solver (Method of Lines + BDF)}
+
+The reference solution is independent of the PINN and serves only as a yardstick. The spatial
+domain is discretized with second-order central finite differences; time integration is
+performed with SciPy's adaptive BDF method.
+
+\begin{lstlisting}[caption={Method-of-lines reference solver.}]
+def reference_solution(n_x: int = 401,
+                       n_t: int = 201,
+                       nu: float = NU):
+    """Method-of-lines reference: 2nd-order central FD in x, SciPy BDF in t.
+
+    Not analytic ground truth: an approximate numerical baseline only.
+    """
+    x  = np.linspace(X_MIN, X_MAX, n_x)
+    dx = x[1] - x[0]
+
+    def rhs(_t, u):
+        du = np.zeros_like(u)
+        ux  = (u[2:] - u[:-2]) / (2.0 * dx)
+        uxx = (u[2:] - 2.0 * u[1:-1] + u[:-2]) / (dx * dx)
+        du[1:-1] = -u[1:-1] * ux + nu * uxx
+        # homogeneous Dirichlet BC: du[0] = du[-1] = 0 (already zero-init)
+        return du
+
+    u0     = -np.sin(np.pi * x)
+    u0[0]  = 0.0
+    u0[-1] = 0.0
+
+    sol = solve_ivp(rhs,
+                    (T_MIN, T_MAX),
+                    u0,
+                    method="BDF",
+                    t_eval=np.linspace(T_MIN, T_MAX, n_t),
+                    rtol=1e-8,
+                    atol=1e-10)
+    return x, sol.t, sol.y.T
+\end{lstlisting}
+
+\end{document}

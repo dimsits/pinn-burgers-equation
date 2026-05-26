@@ -1,0 +1,23 @@
+\contentsline {section}{\numberline {1}Paper Basis}{2}{section.1}%
+\contentsline {section}{\numberline {2}Problem Definition}{2}{section.2}%
+\contentsline {section}{\numberline {3}Raissi et al.\ PINN Methodology}{2}{section.3}%
+\contentsline {section}{\numberline {4}This Notebook's Hard-Constrained Adaptation}{3}{section.4}%
+\contentsline {paragraph}{Honest disclaimer.}{3}{section*.3}%
+\contentsline {section}{\numberline {5}Implementation Details}{4}{section.5}%
+\contentsline {paragraph}{Network.}{4}{section*.4}%
+\contentsline {paragraph}{Forward map.}{4}{section*.5}%
+\contentsline {paragraph}{Residual evaluation.}{4}{section*.6}%
+\contentsline {paragraph}{Collocation set.}{4}{section*.7}%
+\contentsline {paragraph}{Reference solver.}{4}{section*.8}%
+\contentsline {section}{\numberline {6}Training Procedure}{4}{section.6}%
+\contentsline {section}{\numberline {7}Results}{5}{section.7}%
+\contentsline {subsection}{\numberline {7.1}Training history}{5}{subsection.7.1}%
+\contentsline {subsection}{\numberline {7.2}Verification of hard constraints}{5}{subsection.7.2}%
+\contentsline {subsection}{\numberline {7.3}Learned solution}{6}{subsection.7.3}%
+\contentsline {subsection}{\numberline {7.4}PDE residual}{7}{subsection.7.4}%
+\contentsline {subsection}{\numberline {7.5}Comparison to the method-of-lines reference}{7}{subsection.7.5}%
+\contentsline {subsection}{\numberline {7.6}Quantitative metrics}{8}{subsection.7.6}%
+\contentsline {section}{\numberline {8}Discussion}{9}{section.8}%
+\contentsline {section}{\numberline {9}Limitations}{9}{section.9}%
+\contentsline {section}{\numberline {10}Conclusion}{10}{section.10}%
+\contentsline {section}{\numberline {A}Key Code Excerpts}{10}{appendix.A}%
